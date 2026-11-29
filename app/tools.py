@@ -98,8 +98,24 @@ def make_quiz(lecture: int) -> str:
     ]
 
     # 2. 該当する用語が存在しない場合
+
     if not terms:
-        return f"第{lecture}回の用語は見つかりませんでした。"
+        available_lectures = sorted({
+            entry["lecture"] for entry in glossary
+        })
+
+        if available_lectures:
+            available_text = "、".join(
+                f"第{n}回" for n in available_lectures
+            )
+            return (
+                f"第{lecture}回の用語は見つかりませんでした。"
+                f"用語集に登録されている講義回は"
+                f"{available_text}です。"
+            )
+
+        return "用語集に用語が登録されていません。"
+
 
     # 3. 用語をランダムに1つ選択
     selected = random.choice(terms)
