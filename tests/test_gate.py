@@ -94,3 +94,80 @@ def test_regression_cases_are_well_formed():
         assert c["question"].strip()
         assert isinstance(c["expect_lecture"], int) and 1 <= c["expect_lecture"] <= 13
     json.dumps(cases, ensure_ascii=False)
+
+
+
+def test_citation_pages_rule():
+    """検索で取得したページを引用しているかを確認する。"""
+    searched = ["search_materials"]
+    pages = {(2, 52)}
+
+    valid = gate.check_answer(
+        "元の重みは固定します（第2回・PDF p.52）",
+        searched, [], 2, pages,
+    )
+    assert valid["citation_pages"]
+
+    invalid = gate.check_answer(
+        "元の重みは固定します（第2回・PDF p.99）",
+        searched, [], 2, pages,
+    )
+    assert not invalid["citation_pages"]
+
+    # 従来のルールでは合格してしまう出典
+    assert invalid["citation"]
+    assert invalid["expected_lecture"]
+
+
+def test_citation_pages_multiple():
+    """複数ページ・複数講義回の引用を確認する。"""
+    searched = ["search_materials"]
+    pages = {(2, 51), (2, 52), (3, 20)}
+
+    valid = gate.check_answer(
+        "第2回・PDF p.51, p.52、第3回・PDF p.20",
+        searched, [], 2, pages,
+    )
+    assert valid["citation_pages"]
+
+    invalid = gate.check_answer(
+        "第2回・PDF p.52, p.99",
+        searched, [], 2, pages,
+    )
+    assert not invalid["citation_pages"]
+
+    wrong_lecture = gate.check_answer(
+        "第1回・PDF p.52",
+        searched, [], 1, pages,
+    )
+    assert not wrong_lecture["citation_pages"]
+
+
+def test_citation_pages_without_citation():
+    """出典がない場合は不合格とする。"""
+    checks = gate.check_answer(
+        "元の重みは固定します。",
+        ["search_materials"], [], 2, {(2, 52)},
+    )
+    assert not checks["citation_pages"]
+
+
+def test_case_fails_with_unretrieved_citation(monkeypatch):
+    """未取得のページを引用するとゲート全体が不合格になる。"""
+    monkeypatch.setattr(
+        "app.retrieval.search",
+        lambda *args, **kwargs: [HIT],
+    )
+
+    r = gate.run_case(
+        agent_module.agent,
+        CASE,
+        fake_model("元の重みは固定します（第2回・PDF p.99）"),
+    )
+
+    assert r["checks"]["citation"]
+    assert r["checks"]["expected_lecture"]
+    assert r["checks"]["searched"]
+    assert r["checks"]["no_search_error"]
+    assert not r["checks"]["citation_pages"]
+    assert not r["passed"]
